@@ -1,0 +1,6 @@
+.env
+# Folder virtual environment (ukurannya ratusan MB, tidak perlu di-upload ke GitHub)
+venv/
+
+# File cache otomatis buatan Python saat menjalankan kode
+__pycache__/
