@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Kasir - Toko Layangan</title>
+    <!-- Memuat framework Tailwind CSS via CDN agar bisa langsung styling pakai class -->
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center p-4">
+
+    <!-- Kotak utama aplikasi; class 'relative' wajib ada agar panel overlay (Stok & Nota) menempel pas di dalam kotak ini -->
+    <div class="relative w-full max-w-md bg-slate-800 rounded-2xl shadow-xl border border-slate-700 overflow-hidden flex flex-col h-[600px]">
+        
+        <!-- ================= BAGIAN HEADER & NAVIGASI ================= -->
+        <div class="bg-slate-950 p-4 border-b border-slate-700 flex items-center justify-between">
+            <div>
+                <h1 class="font-bold text-lg text-emerald-400">CS & Kasir AI</h1>
+                <p class="text-xs text-slate-400">FastAPI + SQLite</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <label for="sessionId" class="text-xs text-slate-400">User:</label>
+                <!-- Input penentu identitas pembeli (otomatis dikirim sebagai session_id & nama_pembeli) -->
+                <input id="sessionId" type="text" value="budi" 
+                    class="w-16 bg-slate-800 border border-slate-600 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-emerald-400">
+                <!-- Tombol untuk memunculkan overlay Manajemen Stok -->
+                <button onclick="bukaStok()" 
+                    class="bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-600 px-2.5 py-1 rounded text-xs font-medium transition">
+                    Stok
+                </button>
+                <!-- Tombol untuk memunculkan overlay Riwayat Nota -->
+                <button onclick="bukaRiwayat()" 
+                    class="bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-600 px-2.5 py-1 rounded text-xs font-medium transition">
+                    Nota
+                </button>
+            </div>
+        </div>
+
+        <!-- ================= AREA OBROLAN CHAT ================= -->
+        <!-- Wadah tempat gelembung chat user dan AI ditempelkan secara dinamis oleh JS -->
+        <div id="chatBox" class="flex-1 p-4 overflow-y-auto space-y-3 text-sm">
+            <div class="bg-slate-700/70 text-slate-200 p-3 rounded-xl rounded-tl-none max-w-[85%]">
+                Halo! Ada yang bisa dibantu seputar stok layangan atau gelasan?
+            </div>
+        </div>
+
+        <!-- ================= PANEL OVERLAY 1: MANAJEMEN STOK ================= -->
+        <!-- Class 'hidden' membuat panel ini disembunyikan saat halaman pertama dibuka -->
+        <!-- Class 'absolute inset-0 z-10' membuat panel menutupi penuh area kotak utama saat dimunculkan -->
+        <div id="panelStok" class="hidden absolute inset-0 bg-slate-900/95 z-10 flex flex-col p-4">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3 mb-3">
+                <div>
+                    <h2 class="font-bold text-base text-amber-400">Stok & Produk Gudang</h2>
+                    <p class="text-xs text-slate-400">Tambah produk baru atau restock barang lama</p>
+                </div>
+                <!-- Tombol untuk menyembunyikan kembali panel Stok -->
+                <button onclick="tutupStok()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-600">
+                    Tutup
+                </button>
+            </div>
+
+            <!-- Form Input Tambah / Restock Produk -->
+            <div class="bg-slate-800/80 border border-slate-700 p-3 rounded-xl space-y-2 mb-3 text-xs">
+                <input id="inputNamaProduk" type="text" placeholder="Nama barang (misal: Pipa Murcha 50cm)" 
+                    class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-400">
+                <div class="flex gap-2">
+                    <input id="inputStokProduk" type="number" placeholder="Tambah Stok (pcs)" 
+                        class="w-1/2 bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-400">
+                    <input id="inputHargaProduk" type="number" placeholder="Harga (Rp)" 
+                        class="w-1/2 bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-400">
+                </div>
+                <!-- Memicu fungsi simpanProduk() saat diklik -->
+                <button onclick="simpanProduk()" 
+                    class="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold py-2 rounded-lg transition">
+                    Simpan / Restock Barang
+                </button>
+                <!-- Teks notifikasi sukses/gagal setelah menyimpan barang -->
+                <p id="statusProduk" class="text-[11px] text-emerald-400 hidden"></p>
+            </div>
+
+            <!-- Wadah daftar kartu stok yang diisi otomatis oleh fungsi muatDaftarProduk() -->
+            <div id="listProduk" class="flex-1 overflow-y-auto space-y-2 text-xs"></div>
+        </div>
+
+        <!-- ================= PANEL OVERLAY 2: RIWAYAT NOTA ================= -->
+        <div id="panelRiwayat" class="hidden absolute inset-0 bg-slate-900/95 z-10 flex flex-col p-4">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3 mb-3">
+                <div>
+                    <h2 class="font-bold text-base text-emerald-400">Riwayat Transaksi</h2>
+                    <p id="infoTotalTransaksi" class="text-xs text-slate-400">Memuat data...</p>
+                </div>
+                <button onclick="tutupRiwayat()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-600">
+                    Tutup
+                </button>
+            </div>
+
+            <!-- Wadah daftar kartu struk transaksi dari endpoint GET /transaksi -->
+            <div id="listNota" class="flex-1 overflow-y-auto space-y-2 text-xs"></div>
+        </div>
+
+        <!-- ================= FORM INPUT PESAN CHAT ================= -->
+        <div class="p-3 bg-slate-950 border-t border-slate-700 flex gap-2">
+            <!-- onkeypress mendeteksi tombol Enter agar user tidak wajib klik tombol Kirim -->
+            <input id="pesanInput" type="text" placeholder="Ketik pesan di sini..." 
+                onkeypress="if(event.key === 'Enter') kirimPesan()"
+                class="flex-1 bg-slate-800 border border-slate-600 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-emerald-400">
+            <button onclick="kirimPesan()" 
+                class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold px-4 py-2 rounded-xl text-sm transition">
+                Kirim
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        // ================= INISIALISASI ELEMEN DOM =================
+        // Menyambungkan variabel JS dengan elemen HTML berdasarkan atribut id-nya
+        const chatBox = document.getElementById("chatBox");
+        const pesanInput = document.getElementById("pesanInput");
+        const sessionInput = document.getElementById("sessionId");
+
+        // ================= FUNGSI PENCETAK BUBBLE CHAT =================
+        function tambahBubble(teks, pengirim) {
+            // Buat tag <div> baru di memori browser
+            const bubble = document.createElement("div");
+            // Isi tag <div> dengan teks pesan (aman dari serangan XSS karena pakai textContent)
+            bubble.textContent = teks;
+
+            // Atur warna & posisi: hijau rata kanan untuk user, abu-abu rata kiri untuk AI
+            if (pengirim === "user") {
+                bubble.className = "bg-emerald-600 text-white p-3 rounded-xl rounded-tr-none max-w-[85%] ml-auto whitespace-pre-line";
+            } else {
+                bubble.className = "bg-slate-700/70 text-slate-200 p-3 rounded-xl rounded-tl-none max-w-[85%] whitespace-pre-line";
+            }
+
+            // Tempelkan bubble baru ke dalam kotak chatBox
+            chatBox.appendChild(bubble);
+            // Gulir scrollbar otomatis ke posisi paling bawah
+            chatBox.scrollTop = chatBox.scrollHeight;
+            // Kembalikan elemen bubble ini agar teksnya bisa diubah nanti (dipakai untuk bubble loading)
+            return bubble;
+        }
+
+        // ================= FUNGSI KIRIM CHAT KE FASTAPI =================
+        async function kirimPesan() {
+            // Ambil teks dari kotak input dan buang spasi pinggirnya
+            const pesan = pesanInput.value.trim();
+            // Ambil nama user dari kotak User; jika dikosongkan otomatis diisi "guest"
+            const sessionId = sessionInput.value.trim() || "guest";
+
+            // Hentikan fungsi jika user menekan kirim saat kotak pesan kosong
+            if (!pesan) return;
+
+            // Tampilkan chat user ke layar lalu kosongkan kembali kotak input
+            tambahBubble(pesan, "user");
+            pesanInput.value = "";
+
+            // Munculkan gelembung sementara sambil menunggu Gemini merespons
+            const loadingBubble = tambahBubble("Sedang mengecek...", "ai");
+
+            try {
+                // Kirim HTTP POST ke endpoint /chat di server Python FastAPI
+                const response = await fetch("http://127.0.0.1:8000/chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    // Ubah objek JS menjadi string JSON sesuai struktur class PesanMasuk di Python
+                    body: JSON.stringify({
+                        session_id: sessionId,
+                        pesan: pesan
+                    })
+                });
+
+                // Baca balasan JSON dari Python: { status: "...", balasan: "..." }
+                const data = await response.json();
+                // Ganti teks "Sedang mengecek..." dengan balasan asli dari Gemini
+                loadingBubble.textContent = data.balasan;
+
+            } catch (error) {
+                // Masuk ke sini jika koneksi gagal (misal server uvicorn belum dinyalakan)
+                loadingBubble.textContent = "Gagal terhubung ke server API. Pastikan uvicorn api_kasir:app --reload menyala!";
+            }
+        }
+
+        // ================= FUNGSI PANEL MANAJEMEN STOK =================
+        async function bukaStok() {
+            // Hapus class 'hidden' agar panel Stok muncul di layar
+            document.getElementById("panelStok").classList.remove("hidden");
+            // Langsung tarik data produk terbaru dari database
+            await muatDaftarProduk();
+        }
+
+        function tutupStok() {
+            // Pasang kembali class 'hidden' untuk menutup panel Stok & menyembunyikan pesan notifikasi
+            document.getElementById("panelStok").classList.add("hidden");
+            document.getElementById("statusProduk").classList.add("hidden");
+        }
+
+        async function muatDaftarProduk() {
+            const listProduk = document.getElementById("listProduk");
+            listProduk.innerHTML = "<p class='text-slate-400'>Memuat stok gudang...</p>";
+
+            try {
+                // Panggil endpoint GET /produk untuk mengambil seluruh isi tabel produk
+                const response = await fetch("http://127.0.0.1:8000/produk");
+                const data = await response.json();
+
+                // Kosongkan teks loading
+                listProduk.innerHTML = "";
+                // Loop setiap item di dalam array data.produk
+                data.produk.forEach((item) => {
+                    const kartu = document.createElement("div");
+                    kartu.className = "bg-slate-800 border border-slate-700 p-3 rounded-xl flex justify-between items-center";
+                    // Cetak HTML kartu produk; jika stok <= 5 angka sisa stok otomatis berwarna merah
+                    kartu.innerHTML = `
+                        <div>
+                            <p class="font-semibold text-white">${item.nama}</p>
+                            <p class="text-slate-400">Harga: Rp ${item.harga.toLocaleString("id-ID")}</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="bg-slate-900 border border-slate-600 px-2.5 py-1 rounded-lg font-bold ${item.stok > 5 ? 'text-emerald-400' : 'text-red-400'}">
+                                Sisa ${item.stok} pcs
+                            </span>
+                        </div>
+                    `;
+                    listProduk.appendChild(kartu);
+                });
+            } catch (error) {
+                listProduk.innerHTML = "<p class='text-red-400'>Gagal memuat data produk.</p>";
+            }
+        }
+
+        async function simpanProduk() {
+            // Ambil nilai dari ketiga kotak input form produk
+            const nama = document.getElementById("inputNamaProduk").value.trim();
+            // parseInt wajib dipakai karena nilai <input> HTML selalu terbaca sebagai teks (string)
+            const stok = parseInt(document.getElementById("inputStokProduk").value);
+            const harga = parseInt(document.getElementById("inputHargaProduk").value);
+            const statusEl = document.getElementById("statusProduk");
+
+            // Validasi di sisi browser: pastikan nama terisi dan stok/harga berupa angka valid (bukan NaN)
+            if (!nama || isNaN(stok) || isNaN(harga)) {
+                statusEl.textContent = "Isi nama barang, stok, dan harga dengan benar!";
+                statusEl.className = "text-[11px] text-red-400";
+                statusEl.classList.remove("hidden");
+                return;
+            }
+
+            try {
+                // Kirim data produk baru / restock ke endpoint POST /produk
+                const response = await fetch("http://127.0.0.1:8000/produk", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ nama: nama, stok: stok, harga: harga })
+                });
+
+                const data = await response.json();
+                // Tampilkan pesan balasan dari Python (hijau jika sukses, merah jika gagal)
+                statusEl.textContent = data.pesan;
+                statusEl.className = data.status === "sukses" ? "text-[11px] text-emerald-400" : "text-[11px] text-red-400";
+                statusEl.classList.remove("hidden");
+
+                // Jika berhasil disimpan, kosongkan form input lalu muat ulang daftar stok di bawahnya
+                if (data.status === "sukses") {
+                    document.getElementById("inputNamaProduk").value = "";
+                    document.getElementById("inputStokProduk").value = "";
+                    document.getElementById("inputHargaProduk").value = "";
+                    await muatDaftarProduk();
+                }
+            } catch (error) {
+                statusEl.textContent = "Gagal menghubungi server API.";
+                statusEl.className = "text-[11px] text-red-400";
+                statusEl.classList.remove("hidden");
+            }
+        }
+
+        // ================= FUNGSI PANEL RIWAYAT NOTA =================
+        async function bukaRiwayat() {
+            const panel = document.getElementById("panelRiwayat");
+            const listNota = document.getElementById("listNota");
+            const infoTotal = document.getElementById("infoTotalTransaksi");
+
+            // Munculkan panel Riwayat Transaksi
+            panel.classList.remove("hidden");
+            listNota.innerHTML = "<p class='text-slate-400'>Mengambil data dari SQLite...</p>";
+
+            try {
+                // Panggil endpoint GET /transaksi (hasil query INNER JOIN tabel transaksi & produk)
+                const response = await fetch("http://127.0.0.1:8000/transaksi");
+                const data = await response.json();
+
+                // Update teks jumlah transaksi di header panel
+                infoTotal.textContent = `Total: ${data.total_transaksi} transaksi tercatat`;
+
+                // Tampilkan info jika tabel transaksi masih kosong
+                if (data.riwayat.length === 0) {
+                    listNota.innerHTML = "<p class='text-slate-400'>Belum ada transaksi masuk.</p>";
+                    return;
+                }
+
+                // Kosongkan wadah lalu cetak kartu nota satu per satu
+                listNota.innerHTML = "";
+                data.riwayat.forEach((item) => {
+                    const kartu = document.createElement("div");
+                    kartu.className = "bg-slate-800 border border-slate-700 p-3 rounded-xl flex justify-between items-center";
+                    // toLocaleString("id-ID") otomatis memberi tanda titik pemisah ribuan (contoh: 52.500)
+                    kartu.innerHTML = `
+                        <div>
+                            <p class="font-semibold text-white">${item.nama_barang} (${item.jumlah} pcs)</p>
+                            <p class="text-slate-400">Pembeli: <span class="text-emerald-400">${item.nama_pembeli}</span> • #${item.id}</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">${item.waktu}</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="font-bold text-emerald-400">Rp ${item.total_bayar.toLocaleString("id-ID")}</p>
+                        </div>
+                    `;
+                    listNota.appendChild(kartu);
+                });
+
+            } catch (error) {
+                listNota.innerHTML = "<p class='text-red-400'>Gagal memuat data transaksi dari server.</p>";
+            }
+        }
+
+        function tutupRiwayat() {
+            // Sembunyikan kembali panel Riwayat Transaksi
+            document.getElementById("panelRiwayat").classList.add("hidden");
+        }
+    </script>
+</body>
+</html>
